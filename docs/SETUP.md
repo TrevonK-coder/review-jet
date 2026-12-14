@@ -27,6 +27,9 @@ add these environment variables. Enter the secret ones yourself; never commit th
 | `SUPABASE_SERVICE_ROLE_KEY` | Production + Preview | **yes** (server functions only) |
 | `RJ_ENCRYPTION_KEY` | Production + Preview | **yes**: 32 random bytes, base64. Make one with `openssl rand -base64 32`. Never change it after clients connect Twilio, or they must reconnect. |
 | `RJ_PUBLIC_URL` | Production (and Preview with that preview's URL) | no: the exact public URL, e.g. `https://reviewjet.gladtobuild.tech` |
+| `CRON_SECRET` | Production | **yes**: any long random string. Vercel sends it to the daily follow-up job; without it the job refuses to run. |
+| `RJ_AUTO_FOLLOWUPS` | Production | no: set to `on` to let the daily job send follow-ups (11 AM Toronto, after each business's quiet hours). Leave unset to keep follow-ups manual. |
+| `VITE_RJ_ASSISTANT` | Production + Preview | no: set to `on` only if you keep the Gemini assistant and the privacy policy names Google as a processor. Hidden otherwise. |
 
 `RJ_PUBLIC_URL` must match the address Twilio calls, or webhook signatures fail.
 
@@ -39,7 +42,8 @@ add these environment variables. Enter the secret ones yourself; never commit th
    ReviewJet Settings paste Account SID, Auth Token and the Messaging Service SID. ReviewJet checks
    them with Twilio and stores the token encrypted. It is never shown again in the browser.
 5. In Twilio, Messaging Service → Integration → "Send a webhook": incoming messages to
-   `<RJ_PUBLIC_URL>/api/twilio-inbound`. Keep Advanced Opt-Out on.
+   `<RJ_PUBLIC_URL>/api/twilio-inbound`. Keep Advanced Opt-Out on, and check that its opt-out
+   keywords include REVOKE and OPTOUT. ReviewJet itself also treats "OPT OUT" with a space as a stop.
    Status callbacks are set per message automatically (`/api/twilio-status`).
 
 ## How sending works
@@ -48,6 +52,8 @@ add these environment variables. Enter the secret ones yourself; never commit th
 connected, the contact line or Place ID is missing, implied consent is older than 2 years, it is
 between 9 PM and 8 AM in the business's time zone, a review was already sent for this visit,
 a follow-up is early (3 days) or repeated, or the business hit 300 texts in 24 hours.
+The daily job `/api/cron-followups` sends the one follow-up for review requests 3 to 10 days old
+with no tap, reply or opt-out, through the same checks.
 Offers need the Pro plan, a returning client, and express consent, at most once every 30 days.
 
 Every text ends with the business name, the contact line, and "Reply STOP to opt out".
