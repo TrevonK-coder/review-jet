@@ -13,6 +13,8 @@ import Customers from './pages/Customers';
 import Settings from './pages/Settings';
 import Billing from './pages/Billing';
 import NoBusiness from './pages/NoBusiness';
+import Join from './pages/Join';
+import { Privacy, SmsTerms } from './pages/Legal';
 
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   const session = useStore((state) => state.session);
@@ -45,6 +47,9 @@ function App() {
       <Toaster position="top-right" richColors />
       <Routes>
         <Route path="/login" element={<Login />} />
+        <Route path="/join/:businessId" element={<Join />} />
+        <Route path="/privacy" element={<Privacy />} />
+        <Route path="/sms-terms" element={<SmsTerms />} />
 
         <Route path="/" element={
           <ProtectedRoute>
