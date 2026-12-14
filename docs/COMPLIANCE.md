@@ -29,8 +29,11 @@ Start registration early: approval can take days to weeks. Every submission need
 
 - Says who sent it (business name) and how to reach them (contact line: mailing address plus phone,
   email or website). ReviewJet adds both automatically and won't send without the contact line.
-- Says how to stop: "Reply STOP to opt out." STOP, STOPALL, UNSUBSCRIBE, CANCEL, END, QUIT, OPTOUT,
-  REVOKE and ARRET are honoured; START/UNSTOP resubscribe.
+- Says how to stop: "Reply STOP to opt out." STOP, STOPALL, UNSUBSCRIBE, CANCEL, END, QUIT, OPT OUT
+  (with or without a space or hyphen), REVOKE and ARRET are honoured, in any case. This covers the
+  FCC's standard list in effect from Nov 25, 2026.
+- START or UNSTOP lifts an opt-out and nothing else: it never turns implied consent into express
+  consent for offers. A plain "yes" is an ordinary reply.
 - Sent in daytime only: ReviewJet blocks 9 PM to 8 AM in the business's time zone.
 
 ## Opt-outs

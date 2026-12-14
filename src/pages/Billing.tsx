@@ -1,5 +1,6 @@
 import { Check, Zap, Store } from 'lucide-react';
 import { useStore } from '../store';
+import { assistantEnabled } from '../lib/features';
 
 // Plans are set by Glad To Build (rj_businesses.plan); there is no self-serve checkout yet.
 const Billing = () => {
@@ -72,7 +73,7 @@ const Billing = () => {
                                 <Check size={18} className="text-indigo-400 mr-3 shrink-0" />
                                 <span className="text-slate-300 font-medium">Everything in Standard, plus:</span>
                             </li>
-                            {['Returning Client Identification', 'Custom Offer SMS Triggers', 'AI Personal Assistant (ReviewJet Sparkle)', 'Priority Support'].map((feature, i) => (
+                            {['Returning Client Identification', 'Custom Offer SMS Triggers', ...(assistantEnabled ? ['AI Personal Assistant (ReviewJet Sparkle)'] : []), 'Priority Support'].map((feature, i) => (
                                 <li key={i} className="flex items-center">
                                     <Check size={18} className="text-emerald-400 mr-3 shrink-0" />
                                     <span className="text-white font-medium">{feature}</span>

@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { useStore } from '../store';
 import { Save, Link as LinkIcon, Smartphone, Building, Sparkles, CheckCircle2, MessageSquare } from 'lucide-react';
 import { toast } from 'sonner';
-import { previewMessage } from '../lib/template';
+import { previewMessage, segmentInfo } from '../lib/template';
+import { assistantEnabled } from '../lib/features';
 import InviteManager from '../components/InviteManager';
 
 const TIMEZONES = [
@@ -117,6 +118,19 @@ const TwilioCard = () => {
     );
 };
 
+// Texts over 160 characters are billed as 2 or more segments (70 if any character is outside GSM-7).
+function SegmentCount({ text }: { text: string }) {
+    const { length, segments, unicode, odd } = segmentInfo(text);
+    const tone = segments >= 3 ? 'text-amber-300' : 'text-slate-300';
+    return (
+        <p className={`mt-2 text-xs ${tone}`}>
+            {length} characters, billed as {segments} {segments === 1 ? 'text' : 'texts'} by Twilio
+            {unicode && <> (because of {odd.slice(0, 3).join(' ')}, which switch it to the 70-character limit)</>}
+            {segments >= 3 && <>. Shorten the message to save on every send.</>}
+        </p>
+    );
+}
+
 const Settings = () => {
     const business = useStore((s) => s.business);
     const role = useStore((s) => s.role);
@@ -146,7 +160,7 @@ const Settings = () => {
 
     const canEdit = role === 'owner';
     const reviewLink = placeId ? `https://search.google.com/local/writereview?placeid=${placeId}` : '';
-    const shortLink = `${window.location.origin}/r/Ab3dEf7h`;
+    const shortLink = `${window.location.origin}/r/Ab3dEf7hJk`; // same length as a real code
 
     const handleSave = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -161,7 +175,7 @@ const Settings = () => {
                 offer_template: offerTemplate,
                 offer_url: offerUrl.trim() || null,
             });
-            setAiApiKey(apiKey.trim());
+            if (assistantEnabled) setAiApiKey(apiKey.trim());
             toast.success('Settings saved');
         } catch (err) {
             toast.error(err instanceof Error ? err.message : 'Could not save settings');
@@ -242,17 +256,20 @@ const Settings = () => {
                                 <p className="bg-white rounded-2xl rounded-bl-none p-4 text-slate-800 text-sm whitespace-pre-wrap">
                                     {previewMessage(reviewTemplate, { business: name, contact: contactLine, link: shortLink })}
                                 </p>
+                                <SegmentCount text={previewMessage(reviewTemplate, { business: name, contact: contactLine, link: shortLink })} />
                             </div>
                             <div className="bg-indigo-950 rounded-2xl p-5">
                                 <p className="text-sm font-medium text-white mb-3">Offer preview</p>
                                 <p className="bg-indigo-50 rounded-2xl rounded-bl-none p-4 text-slate-800 text-sm whitespace-pre-wrap">
                                     {previewMessage(offerTemplate, { business: name, contact: contactLine, link: offerUrl ? shortLink : undefined })}
                                 </p>
+                                <SegmentCount text={previewMessage(offerTemplate, { business: name, contact: contactLine, link: offerUrl ? shortLink : undefined })} />
                             </div>
                         </div>
                     </Card>
                 </fieldset>
 
+                {assistantEnabled && (
                 <Card icon={<Sparkles size={20} className="text-purple-600" />} title="AI assistant (optional)">
                     <p className="text-sm text-slate-600">
                         Add your own Google Gemini API key to let the assistant answer questions about your numbers. The key stays in this browser only.
@@ -263,6 +280,7 @@ const Settings = () => {
                         <input id="s-ai" type="password" autoComplete="off" value={apiKey} onChange={(e) => setApiKey(e.target.value)} className={`${field} font-mono`} placeholder="AIza…" />
                     </div>
                 </Card>
+                )}
 
                 <div className="flex justify-end">
                     <button type="submit" disabled={saving}

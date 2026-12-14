@@ -3,8 +3,31 @@
 import crypto from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 
-export const STOP_WORDS = ['STOP', 'STOPALL', 'UNSUBSCRIBE', 'CANCEL', 'END', 'QUIT', 'OPTOUT', 'REVOKE', 'ARRET', 'ARRÊT'];
-export const START_WORDS = ['START', 'UNSTOP', 'YES', 'OPTIN'];
+// Stop words: Twilio's defaults plus the FCC's standard list (stop, quit, end, revoke, opt out, cancel,
+// unsubscribe; effective Nov 25, 2026) and French ARRET. Compared after keyword(), so "Opt out",
+// "opt-out", "OPT OUT!" and "OPTOUT" all match.
+export const STOP_WORDS = ['STOP', 'STOPALL', 'UNSUBSCRIBE', 'CANCEL', 'END', 'QUIT', 'OPTOUT', 'REVOKE', 'ARRET'];
+// START and UNSTOP only lift an opt-out. They never create consent to marketing texts, and a plain
+// "yes" is an ordinary reply, not a re-subscribe (on US toll-free, Twilio only lets START/UNSTOP undo a block).
+export const START_WORDS = ['START', 'UNSTOP'];
+
+// "  Opt-Out! " -> "OPTOUT"; "Arrêt" -> "ARRET". Case, spaces, hyphens, accents and end punctuation are ignored.
+export function keyword(body) {
+  return String(body || '')
+    .normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .toUpperCase()
+    .replace(/[\s\-_.!,]+/g, '');
+}
+// Also stop on a longer reply that clearly asks to stop ("stop texting me", "please unsubscribe me"),
+// erring towards honouring it. CANCEL, END and QUIT count only on their own, so "can I cancel my
+// appointment" stays an ordinary reply.
+const CLEAR_STOP = /\b(STOP|STOPALL|UNSUBSCRIBE|REVOKE|OPT ?OUT|ARRET)\b/;
+export function isStopWord(body) {
+  if (STOP_WORDS.includes(keyword(body))) return true;
+  const words = String(body || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[-_]/g, ' ');
+  return CLEAR_STOP.test(words);
+}
+export const isStartWord = (body) => START_WORDS.includes(keyword(body));
 
 export function env(name) {
   const v = process.env[name];
