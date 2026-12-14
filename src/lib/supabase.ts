@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { gtbAuth } from './gtbAuth.js';
 
 // Public values (the anon/publishable key is meant for browsers; RLS protects the data).
 // Vercel env vars win; these defaults keep the app working if they are missing.
@@ -15,5 +16,6 @@ export const isConfigured = Boolean(url && anonKey);
 
 // Only the public anon key lives in the browser. RLS decides what each user can see.
 export const supabase: SupabaseClient | null = isConfigured
-    ? createClient(url!, anonKey!, { auth: { persistSession: true, autoRefreshToken: true } })
+    ? // One sign-in for every *.gladtobuild.tech site (see gtbAuth.js).
+      createClient(url!, anonKey!, { auth: { persistSession: true, autoRefreshToken: true, ...gtbAuth() } })
     : null;
