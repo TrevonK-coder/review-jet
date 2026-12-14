@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { previewMessage, segmentInfo } from '../lib/template';
 import { assistantEnabled } from '../lib/features';
 import InviteManager from '../components/InviteManager';
+import SignupLinkCard from '../components/SignupLinkCard';
 
 const TIMEZONES = [
     ['America/St_Johns', 'Newfoundland'],
@@ -291,6 +292,7 @@ const Settings = () => {
             </form>
 
             <TwilioCard />
+            <SignupLinkCard businessId={business.id} businessName={business.name} />
             {isAdmin && <InviteManager />}
         </div>
     );

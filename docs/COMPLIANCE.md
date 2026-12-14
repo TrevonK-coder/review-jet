@@ -13,8 +13,9 @@ Not legal advice. Checked against Twilio and carrier guidance in December 2026; 
 Start registration early: approval can take days to weeks. Every submission needs:
 - the business's legal name, address and BRN/EIN exactly as registered,
 - a sample message (use the review request text from Settings, including the STOP line),
-- proof of opt-in: a photo or link of the counter sign / sign-up form / checkbox,
-- a privacy policy that says phone numbers and SMS consent are not shared with third parties.
+- proof of opt-in: the business's ReviewJet sign-up page `https://reviewjet.gladtobuild.tech/join/<business id>` (Settings → Customer sign-up link), plus a photo of the counter QR,
+- privacy policy: `https://reviewjet.gladtobuild.tech/privacy` (says mobile numbers and SMS consent are not shared with third parties),
+- SMS terms: `https://reviewjet.gladtobuild.tech/sms-terms`.
 
 ## Consent
 
