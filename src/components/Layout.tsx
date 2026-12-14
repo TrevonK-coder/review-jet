@@ -6,11 +6,11 @@ import Assistant from './Assistant';
 
 const Layout = () => {
     const navigate = useNavigate();
-    const logout = useStore((state) => state.logout);
-    const businessName = useStore((state) => state.businessName);
+    const signOut = useStore((state) => state.signOut);
+    const businessName = useStore((state) => state.business?.name);
 
-    const handleLogout = () => {
-        logout();
+    const handleLogout = async () => {
+        await signOut();
         navigate('/login');
     };
 
@@ -75,7 +75,7 @@ const Layout = () => {
                         </div>
                         <span className="text-lg font-bold text-slate-900">ReviewJet</span>
                     </div>
-                    <button onClick={handleLogout} className="text-slate-600 p-2">
+                    <button onClick={handleLogout} className="text-slate-600 p-2" aria-label="Sign out">
                         <LogOut size={20} />
                     </button>
                 </header>
