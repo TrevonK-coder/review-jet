@@ -1,200 +1,223 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import type { Session } from '@supabase/supabase-js';
+import { supabase } from './lib/supabase';
+import { callApi } from './lib/api';
+
+export type CustomerStatus = 'pending' | 'sent' | 'follow_up_sent' | 'offer_sent' | 'replied' | 'opted_out' | 'failed';
+export type Consent = 'express' | 'implied';
+export type MessageKind = 'review' | 'followup' | 'offer';
 
 export type Customer = {
     id: string;
+    business_id: string;
     name: string;
     phone: string;
-    service?: string;
-    visitCount: number;
-    status: 'pending' | 'sent' | 'replied' | 'offer_sent' | 'follow_up_sent';
-    createdAt: string;
-    requestSentAt?: string;
+    service: string | null;
+    visit_count: number;
+    last_visit_at: string;
+    consent: Consent;
+    consent_note: string | null;
+    consent_at: string;
+    opted_out_at: string | null;
+    status: CustomerStatus;
+    last_sent_at: string | null;
+    created_at: string;
 };
+
+export type Business = {
+    id: string;
+    name: string;
+    place_id: string | null;
+    timezone: string;
+    plan: 'standard' | 'pro';
+    contact_line: string | null;
+    offer_url: string | null;
+    review_template: string;
+    offer_template: string;
+};
+
+export type TwilioStatus = { account_sid_hint: string; messaging_service_sid: string; verified_at: string } | null;
+
+export type Metrics = { reviewsSent: number; reviewClicks: number; offersSent: number; offerClicks: number };
+
+export type Invite = { email: string; business_name: string; plan: 'standard' | 'pro'; created_at: string };
+
+type BusinessPatch = Partial<Pick<Business, 'name' | 'place_id' | 'timezone' | 'contact_line' | 'offer_url' | 'review_template' | 'offer_template'>>;
 
 export type AppState = {
-    isAuthenticated: boolean;
-    businessName: string;
-    subscriptionTier: 'standard' | 'pro';
-    placeId: string;
-    twilioConfig: {
-        accountSid: string;
-        authToken: string;
-        messagingServiceSid: string;
-    };
-    aiApiKey: string;
+    ready: boolean;
+    session: Session | null;
+    business: Business | null;
+    role: 'owner' | 'staff' | null;
+    isAdmin: boolean;
     customers: Customer[];
-    metrics: {
-        reviewsSent: number;
-        reviewClicks: number;
-        offersSent: number;
-        offerClicks: number;
-    };
-    offerTemplate: string;
-    login: () => void;
-    logout: () => void;
-    setBusinessName: (name: string) => void;
-    setSubscriptionTier: (tier: 'standard' | 'pro') => void;
-    setPlaceId: (id: string) => void;
-    setTwilioConfig: (config: AppState['twilioConfig']) => void;
+    metrics: Metrics;
+    twilio: TwilioStatus;
+    invites: Invite[];
+    aiApiKey: string; // the business's own Gemini key, kept on this device only
+    init: () => Promise<void>;
+    load: () => Promise<void>;
+    signOut: () => Promise<void>;
+    saveBusiness: (patch: BusinessPatch) => Promise<void>;
+    recordVisit: (input: { name: string; phone: string; service: string; consent: Consent; consentNote: string }) => Promise<Customer>;
+    send: (customerId: string, kind: MessageKind) => Promise<void>;
+    markOptedOut: (customer: Customer) => Promise<void>;
+    deleteCustomer: (customerId: string) => Promise<void>;
+    connectTwilio: (creds: { accountSid: string; authToken: string; messagingServiceSid: string }) => Promise<void>;
+    disconnectTwilio: () => Promise<void>;
+    inviteClient: (email: string, businessName: string, plan: 'standard' | 'pro') => Promise<void>;
+    removeInvite: (email: string) => Promise<void>;
     setAiApiKey: (key: string) => void;
-    setOfferTemplate: (template: string) => void;
-    addCustomer: (customer: Omit<Customer, 'id' | 'createdAt' | 'status' | 'visitCount'>) => void;
-    sendReviewRequest: (customerId: string) => void;
-    sendOfferRequest: (customerId: string) => void;
-    sendFollowUpRequest: (customerId: string) => void;
-    loadDemoData: (type: 'barbershop' | 'restaurant') => void;
 };
 
-// --- Mock Data Generators ---
-const generatePastDate = (daysAgo: number) => {
-    const d = new Date();
-    d.setDate(d.getDate() - daysAgo);
-    return d.toISOString();
-};
+const emptyMetrics: Metrics = { reviewsSent: 0, reviewClicks: 0, offersSent: 0, offerClicks: 0 };
 
-const barbershopDemo = {
-    businessName: "Frankie's Fade Room",
-    customers: [
-        { id: 'bb1', name: 'Marcus L.', phone: '+1 (555) 019-2033', service: 'Skin Fade + Beard Trim', visitCount: 4, status: 'sent', createdAt: generatePastDate(5), requestSentAt: generatePastDate(4) },
-        { id: 'bb2', name: 'James W.', phone: '+1 (555) 928-1122', service: 'Classic Scissor Cut', visitCount: 1, status: 'replied', createdAt: generatePastDate(2), requestSentAt: generatePastDate(2) },
-        { id: 'bb3', name: 'David C.', phone: '+1 (555) 882-3944', service: 'Kids Cut', visitCount: 8, status: 'pending', createdAt: generatePastDate(0) },
-        { id: 'bb4', name: 'Tony S.', phone: '+1 (555) 110-9922', service: 'Hot Towel Shave', visitCount: 2, status: 'offer_sent', createdAt: generatePastDate(3), requestSentAt: generatePastDate(1) },
-        { id: 'bb5', name: 'Elias R.', phone: '+1 (555) 443-2211', service: 'Line Up', visitCount: 1, status: 'pending', createdAt: generatePastDate(0) },
-    ] as Customer[],
-    metrics: { reviewsSent: 110, reviewClicks: 65, offersSent: 32, offerClicks: 19 }
-};
+function must<T>(r: { data: T; error: { message: string } | null }): T {
+    if (r.error) throw new Error(r.error.message);
+    return r.data;
+}
 
-const restaurantDemo = {
-    businessName: "La Trattoria Roma",
-    customers: [
-        { id: 'rs1', name: 'Sarah M.', phone: '+1 (555) 332-9482', service: 'Dinner for 2 (Anniversary)', visitCount: 2, status: 'sent', createdAt: generatePastDate(6), requestSentAt: generatePastDate(5) },
-        { id: 'rs2', name: 'John & Co.', phone: '+1 (555) 993-2211', service: 'Party of 6 (Birthday)', visitCount: 5, status: 'replied', createdAt: generatePastDate(2), requestSentAt: generatePastDate(2) },
-        { id: 'rs3', name: 'Emily H.', phone: '+1 (555) 441-2993', service: 'Lunch Special', visitCount: 12, status: 'pending', createdAt: generatePastDate(0) },
-        { id: 'rs4', name: 'Michael T.', phone: '+1 (555) 884-3322', service: 'Takeout Order', visitCount: 1, status: 'follow_up_sent', createdAt: generatePastDate(10), requestSentAt: generatePastDate(1) },
-        { id: 'rs5', name: 'The Smiths', phone: '+1 (555) 554-1199', service: 'Sunday Brunch', visitCount: 3, status: 'offer_sent', createdAt: generatePastDate(4), requestSentAt: generatePastDate(1) },
-    ] as Customer[],
-    metrics: { reviewsSent: 280, reviewClicks: 160, offersSent: 70, offerClicks: 50 }
-};
+function db() {
+    if (!supabase) throw new Error('ReviewJet is not connected to Supabase yet.');
+    return supabase;
+}
 
 export const useStore = create<AppState>()(
     persist(
-        (set) => ({
-            isAuthenticated: false,
-            businessName: '',
-            subscriptionTier: 'standard',
-            placeId: '',
-            twilioConfig: {
-                accountSid: '',
-                authToken: '',
-                messagingServiceSid: '',
-            },
-            aiApiKey: '',
+        (set, get) => ({
+            ready: false,
+            session: null,
+            business: null,
+            role: null,
+            isAdmin: false,
             customers: [],
-            metrics: {
-                reviewsSent: 0,
-                reviewClicks: 0,
-                offersSent: 0,
-                offerClicks: 0,
+            metrics: emptyMetrics,
+            twilio: null,
+            invites: [],
+            aiApiKey: '',
+
+            init: async () => {
+                if (!supabase) { set({ ready: true }); return; }
+                const { data } = await supabase.auth.getSession();
+                set({ session: data.session });
+                supabase.auth.onAuthStateChange((_event, session) => {
+                    const prev = get().session?.user.id;
+                    set({ session });
+                    if (session && session.user.id !== prev) get().load();
+                    if (!session) set({ business: null, role: null, isAdmin: false, customers: [], metrics: emptyMetrics, twilio: null, invites: [] });
+                });
+                if (data.session) await get().load().catch(() => undefined);
+                set({ ready: true });
             },
-            offerTemplate: "Hi [Customer Name]! Thanks for being a loyal customer at [Business Name]. Here is a special offer: Free delivery within 10km for a whole month! Reply YES to claim.",
-            login: () => set({ isAuthenticated: true }),
-            logout: () => set({ isAuthenticated: false }),
-            setBusinessName: (name) => set({ businessName: name }),
-            setSubscriptionTier: (tier) => set({ subscriptionTier: tier }),
-            setPlaceId: (id) => set({ placeId: id }),
-            setTwilioConfig: (config) => set({ twilioConfig: config }),
+
+            load: async () => {
+                const sb = db();
+                const user = get().session?.user;
+                if (!user) return;
+                // Turns a pending invite into a business on first sign-in; returns the business id.
+                const businessId = must(await sb.rpc('rj_claim_invite')) as string | null;
+                const admin = must(await sb.from('rj_admins').select('user_id').eq('user_id', user.id));
+                const isAdmin = (admin?.length ?? 0) > 0;
+                const invites = isAdmin ? must(await sb.from('rj_invites').select('*').order('created_at', { ascending: false })) as Invite[] : [];
+                if (!businessId) { set({ business: null, role: null, isAdmin, invites }); return; }
+
+                const [business, member, customers, twilio, sent, clicked] = await Promise.all([
+                    sb.from('rj_businesses').select('*').eq('id', businessId).single(),
+                    sb.from('rj_members').select('role').eq('business_id', businessId).eq('user_id', user.id).single(),
+                    sb.from('rj_customers').select('*').eq('business_id', businessId).order('last_visit_at', { ascending: false }).limit(1000),
+                    sb.rpc('rj_twilio_status', { p_business: businessId }),
+                    sb.from('rj_messages').select('kind').eq('business_id', businessId).not('twilio_sid', 'is', null).limit(10000),
+                    sb.from('rj_links').select('kind').eq('business_id', businessId).gt('click_count', 0).limit(10000),
+                ]);
+                const sentRows = (must(sent) ?? []) as { kind: MessageKind }[];
+                const clickRows = (must(clicked) ?? []) as { kind: MessageKind }[];
+                const twilioRows = (must(twilio) ?? []) as NonNullable<TwilioStatus>[];
+                set({
+                    business: must(business) as Business,
+                    role: (must(member) as { role: 'owner' | 'staff' }).role,
+                    isAdmin,
+                    invites,
+                    customers: (must(customers) ?? []) as Customer[],
+                    twilio: twilioRows[0] ?? null,
+                    metrics: {
+                        reviewsSent: sentRows.filter((m) => m.kind !== 'offer').length,
+                        reviewClicks: clickRows.filter((m) => m.kind !== 'offer').length,
+                        offersSent: sentRows.filter((m) => m.kind === 'offer').length,
+                        offerClicks: clickRows.filter((m) => m.kind === 'offer').length,
+                    },
+                });
+            },
+
+            signOut: async () => {
+                await supabase?.auth.signOut();
+            },
+
+            saveBusiness: async (patch) => {
+                const b = get().business;
+                if (!b) throw new Error('No business loaded.');
+                const updated = must(await db().from('rj_businesses').update(patch).eq('id', b.id).select('*').single()) as Business;
+                set({ business: updated });
+            },
+
+            recordVisit: async ({ name, phone, service, consent, consentNote }) => {
+                const b = get().business;
+                if (!b) throw new Error('No business loaded.');
+                const c = must(await db().rpc('rj_record_visit', {
+                    p_business: b.id, p_name: name, p_phone: phone, p_service: service, p_consent: consent, p_consent_note: consentNote,
+                })) as Customer;
+                set({ customers: [c, ...get().customers.filter((x) => x.id !== c.id)] });
+                return c;
+            },
+
+            send: async (customerId, kind) => {
+                await callApi('send', { customerId, kind });
+                await get().load();
+            },
+
+            markOptedOut: async (customer) => {
+                must(await db().from('rj_opt_outs').insert({ business_id: customer.business_id, phone: customer.phone, source: 'manual' }));
+                await get().load();
+            },
+
+            deleteCustomer: async (customerId) => {
+                must(await db().from('rj_customers').delete().eq('id', customerId));
+                set({ customers: get().customers.filter((c) => c.id !== customerId) });
+            },
+
+            connectTwilio: async (creds) => {
+                const b = get().business;
+                if (!b) throw new Error('No business loaded.');
+                await callApi('twilio-connect', { businessId: b.id, ...creds });
+                await get().load();
+            },
+
+            disconnectTwilio: async () => {
+                const b = get().business;
+                if (!b) return;
+                await callApi('twilio-connect', { businessId: b.id, disconnect: true });
+                set({ twilio: null });
+            },
+
+            inviteClient: async (email, businessName, plan) => {
+                const user = get().session?.user;
+                must(await db().from('rj_invites').insert({ email: email.trim().toLowerCase(), business_name: businessName.trim(), plan, created_by: user?.id }));
+                await get().load();
+            },
+
+            removeInvite: async (email) => {
+                must(await db().from('rj_invites').delete().eq('email', email));
+                set({ invites: get().invites.filter((i) => i.email !== email) });
+            },
+
             setAiApiKey: (key) => set({ aiApiKey: key }),
-            setOfferTemplate: (template) => set({ offerTemplate: template }),
-            addCustomer: (customer) =>
-                set((state) => {
-                    const existingClientIndex = state.customers.findIndex(c => c.phone === customer.phone);
-
-                    if (existingClientIndex >= 0) {
-                        // Update existing client
-                        const updatedCustomers = [...state.customers];
-                        const existing = updatedCustomers[existingClientIndex];
-                        updatedCustomers[existingClientIndex] = {
-                            ...existing,
-                            name: customer.name,
-                            service: customer.service || existing.service,
-                            visitCount: existing.visitCount + 1,
-                            status: 'pending',
-                            createdAt: new Date().toISOString()
-                        };
-
-                        // Move them to the top of the list
-                        const clientToMove = updatedCustomers.splice(existingClientIndex, 1)[0];
-                        return { customers: [clientToMove, ...updatedCustomers] };
-                    } else {
-                        // Add new client
-                        return {
-                            customers: [
-                                {
-                                    ...customer,
-                                    id: Math.random().toString(36).substring(7),
-                                    visitCount: 1,
-                                    status: 'pending',
-                                    createdAt: new Date().toISOString(),
-                                },
-                                ...state.customers,
-                            ],
-                        };
-                    }
-                }),
-            sendReviewRequest: (customerId) =>
-                set((state) => ({
-                    customers: state.customers.map((c) =>
-                        c.id === customerId ? { ...c, status: 'sent', requestSentAt: new Date().toISOString() } : c
-                    ),
-                    metrics: {
-                        ...state.metrics,
-                        reviewsSent: state.metrics.reviewsSent + 1,
-                    },
-                })),
-            sendOfferRequest: (customerId) =>
-                set((state) => ({
-                    customers: state.customers.map((c) =>
-                        c.id === customerId ? { ...c, status: 'offer_sent', requestSentAt: new Date().toISOString() } : c
-                    ),
-                    metrics: {
-                        ...state.metrics,
-                        offersSent: state.metrics.offersSent + 1,
-                    },
-                })),
-            sendFollowUpRequest: (customerId) =>
-                set((state) => ({
-                    customers: state.customers.map((c) =>
-                        c.id === customerId ? { ...c, status: 'follow_up_sent', requestSentAt: new Date().toISOString() } : c
-                    ),
-                    metrics: {
-                        ...state.metrics,
-                        reviewsSent: state.metrics.reviewsSent + 1,
-                    },
-                })),
-            loadDemoData: (type) =>
-                set(() => {
-                    const data = type === 'barbershop' ? barbershopDemo : restaurantDemo;
-                    return {
-                        businessName: data.businessName,
-                        placeId: 'ChIJN1t_tDeuEmsRUsoyG83frY4', // Fixed demo Place ID
-                        customers: data.customers,
-                        metrics: data.metrics,
-                    };
-                })
         }),
         {
-            name: 'reviewjet-storage',
-            partialize: (state) => ({
-                businessName: state.businessName,
-                placeId: state.placeId,
-                twilioConfig: state.twilioConfig,
-                aiApiKey: state.aiApiKey,
-                offerTemplate: state.offerTemplate,
-                customers: state.customers,
-                metrics: state.metrics,
-                subscriptionTier: state.subscriptionTier
-            }),
+            name: 'reviewjet-device',
+            version: 2,
+            // Only the optional Gemini key stays on the device. Customer data lives in Supabase.
+            partialize: (state) => ({ aiApiKey: state.aiApiKey }),
+            migrate: (persisted) => ({ aiApiKey: (persisted as { aiApiKey?: string })?.aiApiKey ?? '' }) as AppState,
         }
     )
 );

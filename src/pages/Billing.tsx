@@ -1,22 +1,16 @@
 import { Check, Zap, Store } from 'lucide-react';
 import { useStore } from '../store';
-import { toast } from 'sonner';
 
+// Plans are set by Glad To Build (rj_businesses.plan); there is no self-serve checkout yet.
 const Billing = () => {
-    const subscriptionTier = useStore(state => state.subscriptionTier);
-    const setSubscriptionTier = useStore(state => state.setSubscriptionTier);
-
-    const handlePlanChange = (tier: 'standard' | 'pro') => {
-        setSubscriptionTier(tier);
-        toast.success(`Successfully ${tier === 'pro' ? 'upgraded to Pro' : 'downgraded to Standard'} plan!`);
-    };
+    const subscriptionTier = useStore(state => state.business?.plan ?? 'standard');
 
     return (
-        <div className="space-y-6 max-w-6xl mx-auto pb-12">
+        <div className="space-y-6 max-w-6xl mx-auto pb-24 md:pb-12">
             <div className="text-center py-10">
                 <h1 className="text-4xl font-extrabold text-slate-900 tracking-tight">Simple, transparent pricing</h1>
                 <p className="mt-4 text-slate-500 max-w-2xl mx-auto text-lg">
-                    No hidden fees, no limits on reviews. Pay only for the SMS messages you send at our standard Twilio rates.
+                    No hidden fees, no limits on reviews. You pay Twilio directly for each text, at Twilio's own price.
                 </p>
             </div>
 
@@ -46,16 +40,9 @@ const Billing = () => {
                             ))}
                         </ul>
 
-                        <button
-                            onClick={() => handlePlanChange('standard')}
-                            disabled={subscriptionTier === 'standard'}
-                            className={`w-full py-3.5 rounded-xl font-bold transition-colors ${subscriptionTier === 'standard'
-                                    ? 'text-indigo-600 bg-indigo-50 cursor-not-allowed'
-                                    : 'text-white bg-slate-900 hover:bg-slate-800'
-                                }`}
-                        >
-                            {subscriptionTier === 'standard' ? 'Current Plan' : 'Downgrade to Standard'}
-                        </button>
+                        <div className={`w-full py-3.5 rounded-xl font-bold text-center ${subscriptionTier === 'standard' ? 'text-indigo-600 bg-indigo-50' : 'text-slate-500 bg-slate-100'}`}>
+                            {subscriptionTier === 'standard' ? 'Current plan' : 'Ask Glad To Build to switch'}
+                        </div>
                     </div>
                 </div>
 
@@ -93,16 +80,9 @@ const Billing = () => {
                             ))}
                         </ul>
 
-                        <button
-                            onClick={() => handlePlanChange('pro')}
-                            disabled={subscriptionTier === 'pro'}
-                            className={`w-full py-3.5 rounded-xl font-bold transition-colors shadow-lg ${subscriptionTier === 'pro'
-                                    ? 'text-indigo-200 bg-indigo-900/50 cursor-not-allowed shadow-none'
-                                    : 'text-white bg-indigo-500 hover:bg-indigo-400 shadow-indigo-500/30'
-                                }`}
-                        >
-                            {subscriptionTier === 'pro' ? 'Current Plan' : 'Upgrade to Pro'}
-                        </button>
+                        <div className={`w-full py-3.5 rounded-xl font-bold text-center ${subscriptionTier === 'pro' ? 'text-indigo-200 bg-indigo-900/50' : 'text-white bg-indigo-500'}`}>
+                            {subscriptionTier === 'pro' ? 'Current plan' : 'Ask Glad To Build to upgrade'}
+                        </div>
                     </div>
                 </div>
 
@@ -112,7 +92,7 @@ const Billing = () => {
                 <div className="flex-1">
                     <h4 className="text-lg font-bold text-slate-900 mb-2">Why bring your own Twilio?</h4>
                     <p className="text-slate-500 text-sm leading-relaxed">
-                        Many review platforms charge massive markups per text message. By connecting your own Twilio account, you pay the original wholesale rate (often less than $0.01 per SMS) directly to Twilio. No hidden usage fees from us—ever.
+                        Many review platforms charge massive markups per text message. By connecting your own Twilio account, you pay the original wholesale rate (about a cent per text, plus carrier fees) directly to Twilio. No hidden usage fees from us—ever.
                     </p>
                 </div>
                 <div className="w-full md:w-auto flex flex-col gap-3">
@@ -122,7 +102,7 @@ const Billing = () => {
                     </div>
                     <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex items-center justify-between min-w-[200px]">
                         <span className="text-sm font-medium text-slate-600">Twilio Cost / SMS</span>
-                        <span className="font-bold text-slate-900 text-lg">~$0.0079</span>
+                        <span className="font-bold text-slate-900 text-lg">Twilio's rate</span>
                     </div>
                 </div>
             </div>

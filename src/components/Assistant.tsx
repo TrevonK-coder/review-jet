@@ -2,7 +2,6 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useStore } from '../store';
 import { X, Send, Sparkles, Bot, Lock } from 'lucide-react';
-import { GoogleGenerativeAI } from '@google/generative-ai';
 
 type Message = {
     id: string;
@@ -26,7 +25,7 @@ const Assistant = () => {
     const navigate = useNavigate();
     const metrics = useStore(state => state.metrics);
     const customers = useStore(state => state.customers);
-    const subscriptionTier = useStore(state => state.subscriptionTier);
+    const subscriptionTier = useStore(state => state.business?.plan ?? 'standard');
     const aiApiKey = useStore(state => state.aiApiKey);
 
     const scrollToBottom = () => {
@@ -75,6 +74,7 @@ const Assistant = () => {
         // 2. Dynamic Data Fetching via Gemini (if configured)
         if (aiApiKey) {
             try {
+                const { GoogleGenerativeAI } = await import('@google/generative-ai');
                 const genAI = new GoogleGenerativeAI(aiApiKey.trim());
                 const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
 
@@ -83,7 +83,7 @@ You are 'ReviewJet Sparkle', a helpful AI assistant built into a SaaS app for sm
 Your tone is friendly and concise. Do NOT use markdown in your response.
 You have access to the user's live business data. Answer their question strictly based on this data:
 - Metrics: ${JSON.stringify(metrics, null, 2)}
-- Customer Database: ${JSON.stringify(customers, null, 2)}
+- Customers (first names only, no phone numbers): ${JSON.stringify(customers.map(c => ({ name: c.name.split(/\s+/)[0], visits: c.visit_count, status: c.status, service: c.service })))}
 - Revenue Calculation: A review click is roughly worth $15. An offer click is roughly worth $45. Total revenue is (reviewClicks * 15) + (offerClicks * 45).
 
 User's Question: "${userMsg}"
@@ -109,11 +109,11 @@ User's Question: "${userMsg}"
         } else if (lowerInput.includes('how many offer') || lowerInput.includes('total offer') || (lowerInput.includes('sms') && lowerInput.includes('offer'))) {
             botResponse = `You have sent ${metrics.offersSent} special offers to returning clients!`;
         } else if (lowerInput.includes('sms was sent') || lowerInput.includes('sms sent') || lowerInput.includes('total sms')) {
-            botResponse = `You've sent ${metrics.reviewsSent + metrics.offersSent} total SMS messages today (${metrics.reviewsSent} reviews, ${metrics.offersSent} offers).`;
+            botResponse = `You've sent ${metrics.reviewsSent + metrics.offersSent} total SMS messages so far (${metrics.reviewsSent} reviews, ${metrics.offersSent} offers).`;
         } else if (lowerInput.includes('how much have i made') || lowerInput.includes('revenue') || lowerInput.includes('earnings')) {
             const revEarnings = metrics.reviewClicks * 15;
             const offerEarnings = metrics.offerClicks * 45;
-            botResponse = `Based on your SMS click-through conversions, you've generated an estimated $${revEarnings + offerEarnings} in revenue today!`;
+            botResponse = `Based on your SMS click-through conversions, you've generated an estimated $${revEarnings + offerEarnings} in revenue so far!`;
         } else if (lowerInput.includes('ctr') || lowerInput.includes('click through rate') || lowerInput.includes('clicks') || lowerInput.includes('stats')) {
             const reviewCtr = metrics.reviewsSent > 0 ? Math.round((metrics.reviewClicks / metrics.reviewsSent) * 100) : 0;
             const offerCtr = metrics.offersSent > 0 ? Math.round((metrics.offerClicks / metrics.offersSent) * 100) : 0;
@@ -121,7 +121,7 @@ User's Question: "${userMsg}"
         } else if (lowerInput.includes('how many customer') || lowerInput.includes('total customer')) {
             botResponse = `You currently have ${customers.length} customers in your directory.`;
         } else if (lowerInput.includes('return') && (lowerInput.includes('client') || lowerInput.includes('customer'))) {
-            const returnClients = customers.filter(c => c.visitCount > 1).length;
+            const returnClients = customers.filter(c => c.visit_count > 1).length;
             botResponse = `You have ${returnClients} returning clients (more than 1 visit)!`;
         }
 
@@ -136,14 +136,14 @@ User's Question: "${userMsg}"
             {/* Floating Action Button */}
             <button
                 onClick={() => setIsOpen(true)}
-                className={`fixed bottom-6 right-6 p-4 bg-indigo-600 text-white rounded-full shadow-lg hover:bg-indigo-700 transition-all hover:scale-105 z-50 flex items-center justify-center group ${isOpen ? 'scale-0 opacity-0' : 'scale-100 opacity-100'}`}
+                className={`fixed bottom-24 md:bottom-6 right-4 md:right-6 p-4 bg-indigo-600 text-white rounded-full shadow-lg hover:bg-indigo-700 transition-all hover:scale-105 z-50 flex items-center justify-center group ${isOpen ? 'scale-0 opacity-0' : 'scale-100 opacity-100'}`}
             >
                 <Sparkles size={24} className="group-hover:animate-pulse" />
             </button>
 
             {/* Chat Window */}
             <div
-                className={`fixed bottom-6 right-6 w-[350px] bg-white rounded-2xl shadow-2xl border border-slate-200 z-50 flex flex-col transition-all duration-300 origin-bottom-right ${isOpen ? 'scale-100 opacity-100' : 'scale-0 opacity-0 pointer-events-none'
+                className={`fixed bottom-24 md:bottom-6 right-4 md:right-6 w-[calc(100vw-2rem)] sm:w-[350px] bg-white rounded-2xl shadow-2xl border border-slate-200 z-50 flex flex-col transition-all duration-300 origin-bottom-right ${isOpen ? 'scale-100 opacity-100' : 'scale-0 opacity-0 pointer-events-none'
                     }`}
                 style={{ height: '500px', maxHeight: 'calc(100vh - 48px)' }}
             >
