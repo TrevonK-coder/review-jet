@@ -41,6 +41,8 @@ export type TwilioStatus = { account_sid_hint: string; messaging_service_sid: st
 
 export type Metrics = { reviewsSent: number; reviewClicks: number; offersSent: number; offerClicks: number };
 
+export type BusinessSummary = { id: string; name: string; plan: 'standard' | 'pro'; customers: number; created_at: string };
+
 export type Invite = { email: string; business_name: string; plan: 'standard' | 'pro'; created_at: string };
 
 type BusinessPatch = Partial<Pick<Business, 'name' | 'place_id' | 'timezone' | 'contact_line' | 'offer_url' | 'review_template' | 'offer_template'>>;
@@ -51,6 +53,9 @@ export type AppState = {
     business: Business | null;
     role: 'owner' | 'staff' | null;
     isAdmin: boolean;
+    // Cross-site admin tier from public.platform_admins: sees every business (viewer_admin is read-only).
+    platformLevel: 'super_admin' | 'viewer_admin' | null;
+    allBusinesses: BusinessSummary[];
     customers: Customer[];
     metrics: Metrics;
     twilio: TwilioStatus;
@@ -91,6 +96,8 @@ export const useStore = create<AppState>()(
             business: null,
             role: null,
             isAdmin: false,
+            platformLevel: null,
+            allBusinesses: [],
             customers: [],
             metrics: emptyMetrics,
             twilio: null,
@@ -105,7 +112,7 @@ export const useStore = create<AppState>()(
                     const prev = get().session?.user.id;
                     set({ session });
                     if (session && session.user.id !== prev) get().load();
-                    if (!session) set({ business: null, role: null, isAdmin: false, customers: [], metrics: emptyMetrics, twilio: null, invites: [] });
+                    if (!session) set({ business: null, role: null, isAdmin: false, platformLevel: null, allBusinesses: [], customers: [], metrics: emptyMetrics, twilio: null, invites: [] });
                 });
                 if (data.session) await get().load().catch(() => undefined);
                 set({ ready: true });
@@ -119,8 +126,20 @@ export const useStore = create<AppState>()(
                 const businessId = must(await sb.rpc('rj_claim_invite')) as string | null;
                 const admin = must(await sb.from('rj_admins').select('user_id').eq('user_id', user.id));
                 const isAdmin = (admin?.length ?? 0) > 0;
-                const invites = isAdmin ? must(await sb.from('rj_invites').select('*').order('created_at', { ascending: false })) as Invite[] : [];
-                if (!businessId) { set({ business: null, role: null, isAdmin, invites }); return; }
+                const lvl = await sb.rpc('platform_level');
+                const platformLevel = (lvl.error ? null : lvl.data) as AppState['platformLevel'];
+                const invites = isAdmin || platformLevel ? must(await sb.from('rj_invites').select('*').order('created_at', { ascending: false })) as Invite[] : [];
+                let allBusinesses: BusinessSummary[] = [];
+                if (platformLevel) {
+                    const [biz, cust] = await Promise.all([
+                        sb.from('rj_businesses').select('id, name, plan, created_at').order('created_at', { ascending: false }),
+                        sb.from('rj_customers').select('business_id').limit(10000),
+                    ]);
+                    const counts = new Map<string, number>();
+                    for (const c of (must(cust) ?? []) as { business_id: string }[]) counts.set(c.business_id, (counts.get(c.business_id) ?? 0) + 1);
+                    allBusinesses = ((must(biz) ?? []) as Omit<BusinessSummary, 'customers'>[]).map((b) => ({ ...b, customers: counts.get(b.id) ?? 0 }));
+                }
+                if (!businessId) { set({ business: null, role: null, isAdmin, platformLevel, allBusinesses, invites }); return; }
 
                 const [business, member, customers, twilio, sent, clicked] = await Promise.all([
                     sb.from('rj_businesses').select('*').eq('id', businessId).single(),
@@ -137,6 +156,8 @@ export const useStore = create<AppState>()(
                     business: must(business) as Business,
                     role: (must(member) as { role: 'owner' | 'staff' }).role,
                     isAdmin,
+                    platformLevel,
+                    allBusinesses,
                     invites,
                     customers: (must(customers) ?? []) as Customer[],
                     twilio: twilioRows[0] ?? null,
